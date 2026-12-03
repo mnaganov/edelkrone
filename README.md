@@ -82,6 +82,50 @@ by more than 2 degrees. `MAX_SPEED` must be in `(0, 0.2]`; the default is 0.1.
 Lists units in range and prints identity, firmware, capabilities and live
 readings. Nothing moves.
 
+## Measuring the unit with a VIVE tracker
+
+`trackcal.py` measures how accurately the HeadONE turns and reports its angle. A VIVE tracker screwed to the
+turning part is the independent angle reference: the tool reads its orientation 100 times a second through
+OpenVR (as a background application, it never starts SteamVR), computes how far it turned about the real
+rotation axis, and compares that with the angle the HeadONE reports, at standstill. Each run writes a CSV and
+a JSON file to `runs/` (not in git); `analyze.py` recomputes every number from them.
+
+What it needs:
+
+- SteamVR running headless with the tracker switched on and seen by two base stations. The
+  [SteamVR-OSC](https://github.com/mnaganov/SteamVR-OSC) repository sets that up (no headset, no Steam).
+- `openvr==2.12.1401` in the virtual environment: `uv pip install --python .venv/bin/python openvr==2.12.1401`.
+- The tracker serial (`--serial`, default `LHR-3642A33E`) and the unit's address (`--mac`, default
+  `F8:B3:B7:A9:57:94`). `--hone-axis pan|tilt` forces the axis; by default it is the layout's single axis.
+
+Subcommands (`.venv/bin/python trackcal.py <subcommand> -h` lists the options):
+
+| subcommand | what it does | moves the unit |
+|---|---|---|
+| `check` | 10 s of tracker and HeadONE noise and update rates (`--duration`, `--no-hone`) | no |
+| `direction` | joystick `+speed` then `-speed` (default 0.1 for 3 s): the sign between joystick, reported angle and tracker | yes |
+| `steps` | a full turn in 30° steps and back, speed up to 0.1, standstill averages at every stop: scale, error pattern, backlash, return error (`--step`, `--turns`, `--align-grid`) | yes |
+| `repeat` | stores poses A (here) and B (A + 45°), then arrives 5 round trips by stored-pose moves and 5 by the goto loop; clears the two slots it used | yes |
+| `speeds` | joystick 0.05, 0.10, 0.15, 0.20 for 5 s each, forward then back: rate, start latency, ramp, stop, linearity | yes |
+
+The moving subcommands cap the joystick at 0.2 (0.1 for `steps` and `repeat`) and a move at 30 s, stop the
+motor on any exit including Ctrl+C, and abort on the first sign of trouble (lost tracking, no motion, wrong way).
+`steps`, `repeat` and `speeds` need the signs that `direction` measures: `--relation` (reported angle =
+relation x tracker angle, default -1) and, for `steps`, `--drive-sign` (default +1).
+
+```bash
+.venv/bin/python trackcal.py check
+.venv/bin/python trackcal.py direction
+.venv/bin/python analyze.py                          # the newest log in runs/
+.venv/bin/python analyze.py runs/<log>.csv
+.venv/bin/python analyze.py --compare-steps NEW.csv OLD.csv [OLD2.csv ...]   # error pattern: HeadONE or tracker?
+.venv/bin/python -B test_trackcal.py                 # self-test, no hardware needed
+```
+
+The results of the measurements are in [CALIBRATION.md](CALIBRATION.md). In short: stored-pose moves repeat to
+about 0.01°; the reported angle has a systematic, angle-dependent error of about ±0.5 to 0.7° that belongs to the
+HeadONE, not to the tracker; and the reported angle restarts at about -90° at every power-on.
+
 ## Device
 
 | | |
