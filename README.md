@@ -36,8 +36,11 @@ another program does not advertise and cannot be found.
 - **Positive speed increases the reported angle** (measured for both layouts).
   Which way that turns the platform seen from above depends on how the unit
   sits and which axis it reports; do not assume counter-clockwise.
-- Measured: speed 0.1 for 3 s turned the platform about 7.2 degrees (about
-  2.4 degrees/s per 10% speed). Linearity at other speeds is not verified.
+- Measured: the steady rate is about 3.1 degrees/s per 10% speed, linear from
+  0.05 to 0.20 and the same in both directions. Motion starts 0.3-0.5 s after
+  the command, takes about 2 s to reach speed, and coasts 0.5-2.6 degrees after
+  a stop, so a short timed move such as 0.1 for 3 s gives only about 7 degrees
+  and varies by about +-1-2 degrees. Details: [CALIBRATION.md](CALIBRATION.md).
 - The reported angle is the unit's own reference. The unit reports
   `calibrated: False`, so 0 degrees is not a physical mark on the platform.
 - The SDK has no "move to angle" command, only stored poses.
