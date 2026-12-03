@@ -161,6 +161,16 @@ check("HeadONE: two distinct values, step 0.001, 40 position updates in 10 s -> 
 check("HeadONE battery and activity", sm["hone_battery_last"] == 81.0 and sm["hone_activities"] == ["IDLE"])
 text = "\n".join(tc.format_check(sm))
 check("format_check prints the key lines", "HeadONE reported angle" in text and "1-s average stability" in text and "off-axis" in text)
+# the label of the HeadONE angle names the axis the run used (pan or tilt), also for the older logs
+check("hone_axis_of: hone_axis in the meta, else the single axis of hone_info, else the layout name, else None",
+      tc.hone_axis_of({"hone_axis": "pan"}) == "pan" and tc.hone_axis_of({"hone_info": {"axes": ["TILT"]}}) == "tilt"
+      and tc.hone_axis_of({"hone_info": {"layout": "tilt_only"}}) == "tilt" and tc.hone_axis_of({"hone_info": {"layout": "pan_only", "axes": []}}) == "pan"
+      and tc.hone_axis_of({"hone_info": {"axes": ["pan", "tilt"]}}) is None and tc.hone_axis_of({}) is None and tc.hone_axis_of(None) is None)
+for meta_l, want, absent in (({"hone_axis": "pan"}, "pose.pan_deg", "pose.tilt_deg"), ({"hone_info": {"layout": "tilt_only", "axes": ["tilt"]}}, "pose.tilt_deg", "pose.pan_deg"),
+                             ({"hone_info": {"layout": "pan_only"}}, "pose.pan_deg", "pose.tilt_deg"), ({}, "axis not recorded", "pose.tilt_deg")):
+    text_l = "\n".join(tc.format_check(tc.summarize_check(rows_s, dict(meta_l, ref_seconds=0.5))))
+    check("format_check label for %s: contains %r, not %r" % (meta_l, want, absent), want in text_l and absent not in text_l and "inclination (status.tilt_deg" in text_l,
+          [l for l in text_l.split("\n") if "reported angle" in l][0][:70])
 
 # ----------------------------------------------------------------------------- 6. CSV round trip
 print("== CSV round trip")

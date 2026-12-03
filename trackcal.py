@@ -280,12 +280,29 @@ def block_means(times, values, block=1.0):
     return [statistics.fmean(vs) for _, vs in sorted(bins.items()) if len(vs) >= 2]
 
 
+def hone_axis_of(meta):
+    """The HeadONE axis ("pan" or "tilt") a run read its angle from: meta['hone_axis'] (runs since the axis selection), else the
+    single axis in meta['hone_info']['axes'], else the layout name (`tilt_only`, `pan_only`) of the older logs, else None."""
+    meta = meta or {}
+    if meta.get("hone_axis") in ("pan", "tilt"):
+        return meta["hone_axis"]
+    info = meta.get("hone_info") or {}
+    axes = [str(a).lower() for a in (info.get("axes") or [])]
+    if len(axes) == 1 and axes[0] in ("pan", "tilt"):
+        return axes[0]
+    layout = str(info.get("layout") or "").lower()
+    for name in ("pan", "tilt"):
+        if layout == f"{name}_only":
+            return name
+    return None
+
+
 def summarize_check(rows, meta=None):
     """Numbers of a no-motion run (the `check` output). Returns a dict; `format_check` prints it."""
     meta = meta or {}
     ref_seconds = meta.get("ref_seconds", 0.5)
     axis = tuple(meta.get("axis", UP))
-    res = {"rows": len(rows)}
+    res = {"rows": len(rows), "hone_axis": hone_axis_of(meta)}
     if not rows:
         return res
     duration = rows[-1]["t"] - rows[0]["t"]
@@ -354,7 +371,9 @@ def format_check(res):
                  f"magnitude mean {_fmt(res['wobble']['mean'], 4)} deg, max {_fmt(res['wobble']['max'], 4)} deg")
     if "hone_angle" in res:
         h = res["hone_angle"]
-        lines.append(f"HeadONE reported angle (pose.tilt_deg): mean {_fmt(h['mean'], 3)} deg, std {_fmt(h['std'], 4)} deg, "
+        ax = res.get("hone_axis")
+        label = f"pose.{ax}_deg" if ax else "pose angle of the unit's axis, axis not recorded in the log"
+        lines.append(f"HeadONE reported angle ({label}): mean {_fmt(h['mean'], 3)} deg, std {_fmt(h['std'], 4)} deg, "
                      f"p2p {_fmt(h['p2p'], 4)} deg, {res['hone_distinct_values']} distinct value(s), smallest step "
                      f"{_fmt(res.get('hone_smallest_step'), 4)} deg")
         if "hone_update_rate_hz" in res:
@@ -2041,6 +2060,7 @@ def cmd_check(args):
         print(f"tracker {args.serial}: found at device index {tracker.index}")
         if hone is not None:
             meta["hone_info"] = hone.connect()
+            meta["hone_axis"] = hone.axis
             print(f"HeadONE: {meta['hone_info'].get('name')} {meta['hone_info'].get('mac')} firmware "
                   f"{meta['hone_info'].get('firmware')} layout {meta['hone_info'].get('layout')}, axis used: {hone.axis}")
         wait_for_valid_pose(tracker)
@@ -2074,7 +2094,7 @@ class DriveWorker:
     """Sends the joystick/stop commands from its own thread, so that sampling never waits for the device.
 
     The SDK's joystick() and stop() block until the device answers (measured: about 0.24 s per joystick
-    call and about 1 s for stop()). While a speed is set the thread repeats joystick(tilt=speed) back to
+    call and about 1 s for stop()). While a speed is set the thread repeats joystick(<axis>=speed) back to
     back (at least `period` apart); halt() makes it send one stop() and then stay idle. Every call is
     logged with start and end time; an exception ends the thread and is kept in `.error`."""
 
